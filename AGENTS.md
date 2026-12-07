@@ -1,8 +1,7 @@
 # Covenant repository instructions
 
-- Read [the project specification](docs/PROJECT_SPEC.md) and [the latest feasibility evidence](reports/feasibility/PHASE_0_REPORT.md) before changing the protocol. Phase 1 requires an explicit request after review of the Phase 0 evidence.
-- Use Gno for chain logic. Match canonical paths to each `gnomod.toml`. Use the Onyx-compatible release and Gno root pinned in [the README](README.md).
-- The host owns registration approval, eligibility, revisions, proposal storage, and the ledger. Use VM-derived immediate caller identity at crossings. Keep implementations of external strategies out of the host import graph and out of the commit call stack.
-- Share value data at realm boundaries. Keep protected references and realm capabilities private. Validate from current host state before writing ledger entries.
-- Use Gno lint and tests for package changes. For realm changes, run the signed local-chain feasibility checks and record results, including transaction failures, from observed output.
-- Keep public testnet signing and broadcasting behind explicit user authorization. Development credentials belong on loopback fixtures.
+- Read [the project specification](docs/PROJECT_SPEC.md), [the Phase 1 test matrix](reports/phase1/TEST_MATRIX.md), and the [Phase 0 feasibility report](reports/feasibility/PHASE_0_REPORT.md) before protocol changes.
+- Use Gno for chain logic. Match canonical paths to `gnomod.toml` and use the pinned release from [the README](README.md).
+- Keep host state private. Authenticate immediate callers with VM-provided realm context. Return bounded values. The host owns registration approval, eligibility, freshness, proposals, receipts, and its ledger. Keep external strategy implementations out of the protected commit path.
+- Run Gno formatting, lint, and tests, plus signed loopback checks for realm changes. Keep rollback fault injection in temporary test source. Preserve the Phase 0 checkpoint, runner, report, and original transaction evidence.
+- Public testnet signing and broadcasting require explicit user authorization. Use isolated development keys on loopback only.

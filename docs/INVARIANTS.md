@@ -1,20 +1,20 @@
-# Phase 0 invariants and evidence
+# Phase 1 invariants
 
-The evidence column identifies the available checks for the prototype. The [report](../reports/feasibility/PHASE_0_REPORT.md) records the observed results.
-
-| ID | Invariant | Phase 0 evidence and limits |
+| ID | Invariant | Evidence |
 | --- | --- | --- |
-| I1 | Credits committed for a round stay within its available budget. | Policy tests and signed `40 + 61` rejection on a budget of `100`. |
-| I2 | Each committed allocation uses a positive, bounded integer amount. | Policy tests for zero, minimum signed value, and a valid maximum-budget allocation. |
-| I3 | Recipients belong to the host’s eligibility set. | Policy test for an ineligible address and signed snapshot value-copy check. |
-| I4 | Per-recipient credits are at most the floor of budget times maximum basis points divided by 10,000. | Policy tests with a cap of 6,000 BPS. |
-| I5 | Each recipient appears at most once. | Policy test for a repeated recipient. |
-| I6 | Execute accepts only the intended round and current round, policy, and registration revisions. | Unit tests for each snapshot field, signed stale-policy and stale-registration checks. |
-| I7 | A round and its committed proposal execute at most once. | Signed replay and competing-proposal checks. |
-| I8 | External strategies lack direct authority over protected host state and administrative entry points. | Signed direct and realm-mediated authorization tests and a snapshot-copy test. |
-| I9 | Rejected execution yields zero ledger changes. | Unit tests for zero outputs on failure and exact round-state comparisons on-chain. Mid-write fault injection is deferred. |
-| I10 | Only the direct administrator can approve or revoke. | Signed denied approval, admin approval and revocation, and unapproved submission checks. |
-| I11 | Integer operations stay in range. | Bounded budget and basis-point multiplication, subtraction after checks, revision ceilings, plus signed integer extreme inputs in unit tests. |
-| I12 | Proposals, contributors, realm paths, iteration, and persistent state growth are bounded. | Fixed arrays and path bounds in code, invalid allocation-count tests. Registry and proposal saturation limits require further testing. |
-| I13 | The exact validated proposal is used for commitment. | Signed readback of pending and committed payload, receipt and ledger compared to the same allocation. |
-| I14 | Relevant administrative changes invalidate outstanding proposals. | Signed policy update, revocation, and reapproval checks. Budget and eligibility remain fixed per Phase 0 round. |
+| I1 | Total credits for a proposal stay within the current round budget. | Signed `40 + 61` rejection, followed by balance readback. |
+| I2 | Committed allocations are positive integers. | Unit invalid amounts and signed negative and zero receipts. |
+| I3 | Only host-eligible recipients may receive credits. | Signed invalid and unknown recipient rejections. |
+| I4 | Each allocation stays within both policy caps. | Unit absolute limit, signed basis-point limit and differing grant policy. |
+| I5 | Recipient duplication cannot bypass limits. | Signed duplicate rejection and zero balance change. |
+| I6 | A proposal binds round identity, round and policy revisions, and both approval and registration revisions. | Signed wrong-round, contributor-change, policy-change, revocation, reapproval, and registry-revision checks. |
+| I7 | A round commits once and issued IDs cannot revive. | Signed replay, competing execution, closed round, archival and ID checks. |
+| I8 | Strategy code cannot gain host authority from the origin signer or returned data. | Signed realm-mediated admin call and input/output copy checks. |
+| I9 | Failed execution leaves the ledger intact. | Signed policy rejections and mid-write fault with exact persistent readback. |
+| I10 | Approval and revocation belong to each individual host administrator. | Signed two-host permission checks and unauthorized approve/revoke calls. |
+| I11 | Math cannot overflow or underflow through allocation input. | Unit signed extremes, maximum BPS product and ledger overflow, plus signed large second allocation. |
+| I12 | Storage growth is bounded and operational slots recover. | Full proposal store in unit testing, signed registry, host approval, round, and outstanding proposal saturation. |
+| I13 | Commitment uses the validated stored transition. | Signed payload mutation probe and successful receipt plus independent balance readback. |
+| I14 | Relevant admin changes invalidate old proposals. | Signed stale round, policy, approval, and registration results. |
+
+See the [test matrix](../reports/phase1/TEST_MATRIX.md) for coverage and limits.
