@@ -1,28 +1,29 @@
 package equal
 
 import (
-	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/covenant/policy"
-	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/covenant/types"
+	"chain/runtime/unsafe"
+
+	"gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/covenant/sdk"
+	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/covenant/registry"
 	"gno.land/r/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/covenant/rewards"
 )
 
+var owner = unsafe.PreviousRealm().Address()
+
 func Register(cur realm) {
-	rewards.Register(cross(cur))
+	requireOwner(cur)
+	registry.Register(cross(cur), "1.0.0", "Equal allocation")
 }
 
-func Propose(cur realm, id int) int {
-	s := rewards.Snapshot(id)
-	share := s.Budget / types.MaxContributors
-	maxShare := s.Budget * s.MaxShareBPS / policy.BasisPoints
-	if share > maxShare {
-		share = maxShare
+func Propose(cur realm, roundID int) int {
+	requireOwner(cur)
+	snapshot := rewards.GetRoundSnapshot(roundID)
+	return rewards.SubmitProposal(cross(cur), sdk.Allocate(snapshot, sdk.Equal))
+}
+
+func requireOwner(cur realm) {
+	caller := cur.Previous()
+	if !cur.IsCurrent() || !caller.IsUserCall() || caller.Address() != owner {
+		panic("AUTH_STRATEGY_OWNER")
 	}
-	if share == 0 {
-		panic("NO_POSITIVE_EQUAL_ALLOCATION")
-	}
-	t := types.Transition{RoundID: id, Revision: s.Revision, PolicyVersion: s.PolicyVersion, Count: len(s.Eligible)}
-	for i, recipient := range s.Eligible {
-		t.Allocations[i] = types.Allocation{Recipient: recipient, Credits: share}
-	}
-	return rewards.Submit(cross(cur), t)
 }
