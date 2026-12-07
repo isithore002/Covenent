@@ -3,67 +3,105 @@ package policy
 import "gno.land/p/g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5/covenant/types"
 
 const (
-	BasisPoints = 10_000
-	MaxBudget   = 1_000_000_000
-	OK          = "OK"
+	PolicyBounds     = "ERR_POLICY_BOUNDS"
+	WrongRound       = "ERR_WRONG_ROUND"
+	StalePolicy      = "ERR_STALE_POLICY"
+	StaleRevision    = "ERR_STALE_REVISION"
+	Empty            = "ERR_EMPTY_PROPOSAL"
+	ProposalSize     = "ERR_PROPOSAL_SIZE"
+	Malformed        = "ERR_MALFORMED_TRANSITION"
+	InvalidRecipient = "ERR_INVALID_RECIPIENT"
+	InvalidAmount    = "ERR_INVALID_AMOUNT"
+	Ineligible       = "ERR_INELIGIBLE_RECIPIENT"
+	Duplicate        = "ERR_DUPLICATE_RECIPIENT"
+	BudgetExceeded   = "ERR_BUDGET_EXCEEDED"
+	RecipientLimit   = "ERR_RECIPIENT_LIMIT"
+	Incomplete       = "ERR_INCOMPLETE_ALLOCATION"
 )
 
-func ValidBudget(budget, maxShareBPS int64) bool {
-	return budget > 0 && budget <= MaxBudget && maxShareBPS > 0 && maxShareBPS <= BasisPoints
+func ValidPolicy(p types.Policy) bool {
+	return p.MaxAllocation > 0 && p.MaxAllocation <= types.MaxCredit &&
+		p.MaxShareBPS > 0 && p.MaxShareBPS <= types.BasisPoints
 }
 
-// Validate places credits into slots ordered by the host's eligibility list.
-// Its result is zero on rejection, even if earlier entries passed validation.
-func Validate(s types.Snapshot, t types.Transition) ([types.MaxContributors]int64, string) {
-	var credits, zero [types.MaxContributors]int64
-	if !ValidBudget(s.Budget, s.MaxShareBPS) {
-		return zero, "POLICY_BOUNDS"
+// RecipientLimitFor applies both limits. Budget and basis-point operands are
+// bounded before multiplication, so the product is at most 10^13.
+func RecipientLimitFor(budget int64, p types.Policy) int64 {
+	if budget <= 0 || budget > types.MaxCredit || !ValidPolicy(p) {
+		return 0
 	}
-	if t.RoundID != s.RoundID {
-		return zero, "ROUND_MISMATCH"
+	limit := budget * p.MaxShareBPS / types.BasisPoints
+	if p.MaxAllocation < limit {
+		return p.MaxAllocation
 	}
-	if t.PolicyVersion != s.PolicyVersion {
-		return zero, "STALE_POLICY"
+	return limit
+}
+
+func Validate(s types.RoundSnapshot, p types.Policy, t types.Transition) types.ValidationResult {
+	r := s.Round
+	switch {
+	case !ValidPolicy(p) || p.ID != r.PolicyID || r.Budget <= 0 ||
+		r.Budget > types.MaxCredit || r.Remaining < 0 || r.Remaining > r.Budget:
+		return failure(PolicyBounds)
+	case t.RoundID <= 0 || t.RoundID != r.ID:
+		return failure(WrongRound)
+	case t.PolicyRevision != p.Revision:
+		return failure(StalePolicy)
+	case t.RoundRevision != r.Revision:
+		return failure(StaleRevision)
+	case t.Count == 0:
+		return failure(Empty)
+	case t.Count < 0 || t.Count > types.MaxAllocations:
+		return failure(ProposalSize)
 	}
-	if t.Revision != s.Revision {
-		return zero, "STALE_ROUND"
-	}
-	if t.Count < 1 || t.Count > len(t.Allocations) {
-		return zero, "ALLOCATION_COUNT"
-	}
-	maxShare := s.Budget * s.MaxShareBPS / BasisPoints
-	remaining := s.Budget
-	for i, allocation := range t.Allocations {
+	var result types.ValidationResult
+	left := r.Remaining
+	limit := RecipientLimitFor(r.Budget, p)
+	for i, a := range t.Allocations {
 		if i >= t.Count {
-			if allocation != (types.Allocation{}) {
-				return zero, "TRAILING_ALLOCATION"
+			if a != (types.Allocation{}) {
+				return failure(Malformed)
 			}
 			continue
 		}
-		if allocation.Credits <= 0 {
-			return zero, "NON_POSITIVE_CREDITS"
+		if !types.ValidAddress(a.Recipient) {
+			return failure(InvalidRecipient)
 		}
-		slot := -1
-		for j, recipient := range s.Eligible {
-			if recipient != "" && recipient == allocation.Recipient {
-				slot = j
-				break
-			}
+		if a.Credits <= 0 {
+			return failure(InvalidAmount)
 		}
-		if slot < 0 {
-			return zero, "INELIGIBLE_RECIPIENT"
+		index := participantIndex(s.Participants, a.Recipient)
+		if index < 0 {
+			return failure(Ineligible)
 		}
-		if credits[slot] > 0 {
-			return zero, "DUPLICATE_RECIPIENT"
+		switch {
+		case result.Credits[index] > 0:
+			return failure(Duplicate)
+		case a.Credits > left:
+			return failure(BudgetExceeded)
+		case a.Credits > limit:
+			return failure(RecipientLimit)
 		}
-		if allocation.Credits > remaining {
-			return zero, "BUDGET_EXCEEDED"
-		}
-		if allocation.Credits > maxShare {
-			return zero, "RECIPIENT_LIMIT"
-		}
-		credits[slot] = allocation.Credits
-		remaining -= allocation.Credits
+		left -= a.Credits
+		result.Credits[index] = a.Credits
 	}
-	return credits, OK
+	if p.RequireFull && left != 0 {
+		return failure(Incomplete)
+	}
+	result.Code = types.OK
+	result.Total = r.Remaining - left
+	return result
+}
+
+func participantIndex(participants [types.MaxParticipants]types.Participant, who address) int {
+	for i, participant := range participants {
+		if participant.Address == who {
+			return i
+		}
+	}
+	return -1
+}
+
+func failure(code string) types.ValidationResult {
+	return types.ValidationResult{Code: code}
 }
